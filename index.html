@@ -1,0 +1,160 @@
+
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Greek</title>
+<style>
+body{font:17px system-ui;background:#f7f7f2;color:#173c43;max-width:650px;margin:auto;padding:20px}
+button,input,select{font:inherit;padding:10px;margin:4px;border:1px solid #aaa;border-radius:9px;background:white;color:inherit}
+button{cursor:pointer}
+article{background:white;padding:12px;margin:8px 0;border-radius:12px}
+small{color:#666}
+textarea{width:95%;font:inherit}
+h1{font-weight:500}
+</style>
+<h1>My Greek · Τα ελληνικά μου</h1>
+<nav>
+<button onclick="tab=0;render()">Top 10</button>
+<button onclick="tab=1;render()">Noch üben</button>
+<button onclick="tab=2;render()">Kann ich schon</button>
+</nav>
+<details>
+<summary>Vokabel hinzufügen / Liste importieren</summary>
+<input id="de" placeholder="Deutsch">
+<input id="el" placeholder="Ελληνικά">
+<button onclick="add()">Speichern</button>
+<textarea id="bulk" placeholder="Deutsch;Griechisch (eine Zeile je Eintrag)"></textarea>
+<button onclick="imp()">Importieren</button>
+<button onclick="backup()">Sicherung exportieren</button>
+</details>
+<article>
+<select id="mode">
+<option value="0">Deutsch → Griechisch</option>
+<option value="1">Griechisch → Deutsch</option>
+<option value="2">Nur Deutsch</option>
+<option value="3">Nur Griechisch</option>
+</select>
+<label><input type="checkbox" id="answer">Auflösung nach Denkpause</label>
+<p>Tempo <input id="rate" type="number" min=".5" max="1.2" step=".1" value=".8" style="width:65px">
+Pause (Sek.) <input id="pause" type="number" min="1" max="30" value="6" style="width:65px"></p>
+<button onclick="play()">▶ Abspielen</button>
+<button onclick="stop()">■ Stop</button>
+<p id="now" aria-live="polite"></p>
+</article>
+<div id="list"></div>
+<script>
+const seed=[
+["Guten Morgen","Καλημέρα"],
+["Danke","Ευχαριστώ"],
+["Bitte","Παρακαλώ"]
+];
+let a=seed.map(([d,g],i)=>({d,g,k:false,t:i<10})),tab=0,run=0;
+try{a=JSON.parse(localStorage.mygreek)||a}catch(e){}
+function save(){
+try{localStorage.mygreek=JSON.stringify(a)}
+catch(e){document.getElementById('now').textContent='Speicherung nicht verfügbar – bitte exportieren.'}
+render()
+}
+function render(){
+let l=document.getElementById('list');
+l.replaceChildren();
+let h=document.createElement('h3');
+h.textContent=['Top 10 ('+a.filter(x=>x.t).length+'/10)','Noch üben','Kann ich schon'][tab];
+l.append(h);
+a.forEach((x,i)=>{
+if(!(tab===0?x.t:tab===1?!x.k:x.k))return;
+let r=document.createElement('article');
+let s=document.createElement('div');
+s.textContent=x.d+' — '+x.g;
+r.append(s);
+for(let [label,fn] of [
+[x.t?'Aus Top 10':'In Top 10',()=>{
+if(!x.t&&a.filter(y=>y.t).length>=10){
+alert('Bitte zuerst ein Wort aus Top 10 entfernen.');
+return
+}
+x.t=!x.t;save()
+}],
+[x.k?'Noch üben':'Kann ich schon',()=>{
+x.k=!x.k;
+if(x.k)x.t=false;
+save()
+}],
+['Bearbeiten',()=>{
+let d=prompt('Deutsch',x.d),g=prompt('Griechisch',x.g);
+if(d&&g){x.d=d;x.g=g;save()}
+}]
+]){
+let b=document.createElement('button');
+b.textContent=label;
+b.onclick=fn;
+r.append(b)
+}
+l.append(r)
+})
+}
+function insert(d,g){
+if(d&&g&&!a.some(x=>x.d===d&&x.g===g))
+a.push({d,g,k:false,t:false})
+}
+function add(){
+insert(de.value.trim(),el.value.trim());
+de.value=el.value='';
+save()
+}
+function imp(){
+bulk.value.split(/\n/).forEach(s=>{
+let [d,g]=s.split(';');
+if(d&&g)insert(d.trim(),g.trim())
+});
+bulk.value='';
+save()
+}
+function backup(){
+let b=new Blob([a.map(x=>x.d+';'+x.g).join('\n')],{type:'text/plain;charset=utf-8'});
+let u=URL.createObjectURL(b),e=document.createElement('a');
+e.href=u;
+e.download='MyGreek.txt';
+e.click();
+setTimeout(()=>URL.revokeObjectURL(u),1000)
+}
+function stop(){
+run++;
+speechSynthesis.cancel();
+now.textContent='Gestoppt'
+}
+function say(s,lang){
+return new Promise((resolve,reject)=>{
+let u=new SpeechSynthesisUtterance(s);
+u.lang=lang;
+u.rate=Math.max(.5,Math.min(1.2,+rate.value||.8));
+u.onend=resolve;
+u.onerror=reject;
+speechSynthesis.speak(u)
+})
+}
+async function play(){
+stop();
+let id=run,m=+mode.value,reverse=m%2===1,both=m<2||answer.checked;
+let wait=()=>new Promise(r=>setTimeout(r,1000*Math.max(1,Math.min(30,+pause.value||6))));
+try{
+for(let x of a.filter(x=>x.t)){
+if(id!==run)return;
+now.textContent=reverse?x.g:x.d;
+await say(reverse?x.g:x.d,reverse?'el-GR':'de-DE');
+await wait();
+if(id!==run)return;
+if(both){
+await say(reverse?x.d:x.g,reverse?'de-DE':'el-GR');
+await wait()
+}
+}
+if(id===run)now.textContent='Fertig'
+}catch(e){
+if(id===run)now.textContent='Sprachausgabe nicht verfügbar oder unterbrochen.'
+}
+}
+render();
+</script>
+</html>
