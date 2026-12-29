@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f6f5f0">
+<title>My Greek – Sprachtest 2</title>
+<link rel="apple-touch-icon" href="./apple-touch-icon.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#243f49;font:16px/1.5 -apple-system,BlinkMacSystemFont,system-ui,sans-serif}
+main{max-width:510px;margin:auto;padding:28px 20px 60px} header{display:flex;align-items:center;gap:14px;margin-bottom:32px}
+.logo{background:#23485d;border-radius:22px;width:62px;height:62px;display:grid;place-items:center;color:white;font-size:26px}
+h1{font-size:23px;margin:0;letter-spacing:.04em}header p{margin:0;color:#657777}h2{font-size:24px;line-height:1.2}
+article{background:white;border:1px solid #e1e4df;border-radius:20px;padding:20px;margin-top:16px}
+.pair{display:flex;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #e1e4df}.pair:last-child{border:0}
+button{font:inherit;border:0;border-radius:14px;min-height:48px;color:white;background:#23485d;padding:12px 18px;font-weight:650;width:100%;margin-top:16px}
+button:disabled{opacity:.5}
+#repeat{display:flex;align-items:center;justify-content:center;gap:12px;background:#eef0ee;color:#23485d;border:1px solid #d5dedf}
+#repeat[aria-pressed="true"]{background:#23485d;color:white;border-color:#23485d}
+.repeat-icon{font-size:23px;line-height:1}.state{font-size:14px;font-weight:600}
+details{border-top:1px solid #e1e4df;margin-top:22px;padding-top:16px}summary{cursor:pointer;font-weight:600}
+.sample{margin-top:16px}.sample audio{margin-top:5px}
+audio{width:100%;margin-top:12px}#status{white-space:pre-wrap;overflow-wrap:anywhere;font-size:15px}
+small{display:block;color:#63716c}progress{width:100%;height:8px;accent-color:#23485d}
+[hidden]{display:none!important}.error{color:#a63d35}
+</style>
+</head>
+<body><main>
+<header><div class="logo" aria-hidden="true">Ελ</div><div><h1>MY GREEK</h1><p>Τα ελληνικά μου</p></div></header>
+<h2>Sprachtest 2 · Klang & Wiederholung</h2>
+<p>Neue Stimmen, direkte Audioverarbeitung und eine Wiederholungsfunktion für den Sperrbildschirm.</p>
+<article><div class="pair"><span>Guten Morgen</span><strong lang="el">Καλημέρα</strong></div><div class="pair"><span>Danke</span><strong lang="el">Ευχαριστώ</strong></div></article>
+<article>
+<small>Beim ersten Start werden zwei neue Stimmen geladen (zusammen ca. 130 MB). Bitte im WLAN bleiben und das iPhone bis zur Fertigstellung entsperrt lassen.</small>
+<button id="generate">Lern-Audio erzeugen</button>
+<progress id="progress" hidden></progress>
+<p id="status" role="status" aria-live="polite">Noch nicht gestartet.</p>
+<section id="ready" hidden>
+<audio id="audio" controls preload="auto" aria-label="Lern-Audio mit Deutsch und Griechisch"></audio>
+<button id="repeat" type="button" aria-pressed="false"><span class="repeat-icon" aria-hidden="true">↻</span><span>Endlosschleife</span><span class="state" id="repeat-state">Aus</span></button>
+<small id="repeat-note" style="margin-top:8px">Spielt die Vokabeln einmal ab.</small>
+<p>Schalte die Endlosschleife ein, starte das Audio und sperre dein iPhone. Warte, bis die Liste von vorne beginnt.</p>
+</section>
+<details id="samples" hidden>
+<summary>Einzelstimmen zum Klangvergleich</summary>
+<small>Hier hörst du jeweils das unbearbeitete Ergebnis der Spracherzeugung, ohne Zusammenfügen.</small>
+<div class="sample"><strong>Deutsch · Guten Morgen</strong><audio id="raw-de" controls preload="metadata" aria-label="Deutsche Originalstimme"></audio></div>
+<div class="sample"><strong lang="el">Ελληνικά · Καλημέρα</strong><audio id="raw-el" controls preload="metadata" aria-label="Griechische Originalstimme"></audio></div>
+</details>
+</article>
+<p><small>Eigenständiger Test · keine Änderung an deiner Vokabelliste</small></p>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const button=byId('generate'), bar=byId('progress'), status=byId('status'), audio=byId('audio'), ready=byId('ready');
+const repeat=byId('repeat'), repeatState=byId('repeat-state'), repeatNote=byId('repeat-note');
+const rawDe=byId('raw-de'), rawEl=byId('raw-el'), samples=byId('samples');
+const allAudio=[audio,rawDe,rawEl];
+let repeatOn=false;
+repeat.addEventListener('click',()=>{
+  repeatOn=!repeatOn;
+  audio.loop=repeatOn;
+  repeat.setAttribute('aria-pressed',String(repeatOn));
+  repeatState.textContent=repeatOn?'Ein':'Aus';
+  repeatNote.textContent=repeatOn?'Die gesamte Liste wird automatisch wiederholt, bis du pausierst oder die Wiederholung ausschaltest.':'Spielt die Vokabeln einmal ab.';
+});
+allAudio.forEach(player=>player.addEventListener('play',()=>{
+  allAudio.forEach(other=>{if(other!==player)other.pause();});
+}));
+const workerCode=`
+self.onmessage = async function(){
+ try {
+  const tts = await import('https://cdn.jsdelivr.net/npm/@diffusionstudio/vits-web@1.0.3/+esm');
+  const phrases = [
+    {index:0, text:'Guten Morgen.', voiceId:'de_DE-thorsten-medium'},
+    {index:2, text:'Danke.', voiceId:'de_DE-thorsten-medium'},
+    {index:1, text:'Καλημέρα.', voiceId:'el_GR-joy-medium'},
+    {index:3, text:'Ευχαριστώ.', voiceId:'el_GR-joy-medium'}
+  ];
+  for (let i=0;i<phrases.length;i++){
+    const p=phrases[i];
+    self.postMessage({kind:'status', message:'Erzeuge Aufnahme '+(i+1)+' von 4 …'});
+    const wav=await tts.predict({text:p.text,voiceId:p.voiceId}, progress=>{
+      const percent=progress.total>0?Math.round(progress.loaded*100/progress.total):null;
+      self.postMessage({kind:'progress',percent,language:p.index%2===0?'Deutsch':'Griechisch'});
+    });
+    const data=await wav.arrayBuffer();
+    self.postMessage({kind:'clip',index:p.index,data},[data]);
+  }
+  self.postMessage({kind:'done'});
+ }catch(error){self.postMessage({kind:'error',message:String(error?.message||error)});}
+};
+`;
+// Parse the exact 16-bit PCM provided by the speech engine. Keep its original
+// sample rate if all audio uses the same rate. Avoid Web Audio decoding and
+// re-encoding, which is unnecessary for these WAV clips.
+function readPCM(buffer){
+  const view=new DataView(buffer);
+  const tag=offset=>String.fromCharCode(...new Uint8Array(buffer,offset,4));
+  if(buffer.byteLength<44||tag(0)!=='RIFF'||tag(8)!=='WAVE') throw new Error('Ungültiges WAV-Format');
+  let fmt=null, dataOffset=0, dataLength=0;
+  for(let p=12;p+8<=buffer.byteLength;){
+    const type=tag(p), n=view.getUint32(p+4,true), offset=p+8;
+    if(offset+n>buffer.byteLength)throw new Error('Unvollständige Sprachaufnahme');
+    if(type==='fmt '&&n>=16)fmt={format:view.getUint16(offset,true),channels:view.getUint16(offset+2,true),rate:view.getUint32(offset+4,true),bits:view.getUint16(offset+14,true)};
+    if(type==='data'){dataOffset=offset;dataLength=n;}
+    p=offset+n+(n%2);
+  }
+  if(!fmt||fmt.format!==1||fmt.bits!==16||fmt.channels<1||fmt.rate<8000||fmt.rate>96000||!dataLength||dataLength%(2*fmt.channels))throw new Error('Nicht unterstütztes Audioformat');
+  const length=dataLength/(2*fmt.channels), pcm=new Int16Array(length);
+  for(let i=0;i<length;i++){
+    let sum=0;
+    for(let c=0;c<fmt.channels;c++)sum+=view.getInt16(dataOffset+2*(i*fmt.channels+c),true);
+    pcm[i]=Math.round(sum/fmt.channels);
+  }
+  return {pcm,rate:fmt.rate};
+}
+function resamplePCM(pcm,from,to){
+  if(from===to)return pcm;
+  const n=Math.max(1,Math.round(pcm.length*to/from)), out=new Int16Array(n);
+  for(let i=0;i<n;i++){
+    const t=i*from/to,a=Math.min(Math.floor(t),pcm.length-1),b=Math.min(a+1,pcm.length-1);
+    out[i]=Math.round(pcm[a]+(pcm[b]-pcm[a])*(t-a));
+  }
+  return out;
+}
+function makeAudio(buffers){
+  const parsed=buffers.map(readPCM), rate=Math.max(...parsed.map(p=>p.rate)), chunks=[];
+  for(let i=0;i<parsed.length;i++){
+    const {pcm,rate:sourceRate}=parsed[i];
+    chunks.push(resamplePCM(pcm,sourceRate,rate),new Int16Array(rate*(i%2===0?4:6)));
+  }
+  return encodeWav(chunks,rate);
+}
+function encodeWav(chunks,rate){
+  const n=chunks.reduce((sum,c)=>sum+c.length,0);
+  const bytes=new ArrayBuffer(44+n*2), dv=new DataView(bytes);
+  const str=(at,s)=>{for(let i=0;i<s.length;i++)dv.setUint8(at+i,s.charCodeAt(i));};
+  str(0,'RIFF');dv.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');
+  dv.setUint32(16,16,true);dv.setUint16(20,1,true);dv.setUint16(22,1,true);
+  dv.setUint32(24,rate,true);dv.setUint32(28,rate*2,true);dv.setUint16(32,2,true);dv.setUint16(34,16,true);
+  str(36,'data');dv.setUint32(40,n*2,true);
+  let p=44;
+  for(const chunk of chunks) for(const sample of chunk){
+    dv.setInt16(p,sample,true);p+=2;
+  }
+  return new Blob([bytes],{type:'audio/wav'});
+}
+let worker, workerUrl, audioUrl, timer, run=0, sampleUrls=[];
+function cleanup(){
+  if(worker){worker.terminate();worker=null;}
+  if(workerUrl){URL.revokeObjectURL(workerUrl);workerUrl=null;}
+  clearTimeout(timer);
+}
+function fail(message){
+  run++;cleanup();button.disabled=false;button.textContent='Erneut versuchen';bar.hidden=true;
+  status.classList.add('error');status.textContent='Leider fehlgeschlagen: '+message+'\nBitte sende mir einen Screenshot dieser Meldung.';
+}
+button.addEventListener('click',()=>{
+  run++;
+  const current=run;
+  cleanup();ready.hidden=true;samples.hidden=true;
+  allAudio.forEach(player=>{player.pause();player.removeAttribute('src');player.load();});
+  for(const url of sampleUrls)URL.revokeObjectURL(url);
+  sampleUrls=[];
+  if(audioUrl){URL.revokeObjectURL(audioUrl);audioUrl=null;}
+  button.disabled=true;status.classList.remove('error');status.textContent='Lade die Sprachsoftware …';bar.hidden=false;bar.removeAttribute('value');
+  const clips=new Array(4);
+  try{
+    workerUrl=URL.createObjectURL(new Blob([workerCode],{type:'text/javascript'}));
+    worker=new Worker(workerUrl,{type:'module'});
+    worker.onerror=e=>{if(current===run)fail(e.message||'Die Sprachsoftware konnte nicht geladen werden.');};
+    worker.onmessage=async e=>{
+      if(current!==run)return;
+      const msg=e.data;
+      if(msg.kind==='status'){status.textContent=msg.message+' Bitte Bildschirm eingeschaltet lassen.';bar.removeAttribute('value');}
+      else if(msg.kind==='progress'){
+        status.textContent='Lade Stimme: '+msg.language+(msg.percent==null?' …':' · '+msg.percent+' %');
+        if(msg.percent!=null){bar.max=100;bar.value=msg.percent;}
+      }else if(msg.kind==='clip'){clips[msg.index]=msg.data;}
+      else if(msg.kind==='error'){fail(msg.message);}
+      else if(msg.kind==='done'){
+        cleanup();status.textContent='Füge die Aufnahmen und Pausen zusammen …';bar.removeAttribute('value');
+        try{
+          if(clips.filter(Boolean).length!==4)throw new Error('Es fehlen Aufnahmen.');
+          sampleUrls=[clips[0],clips[1]].map(data=>URL.createObjectURL(new Blob([data],{type:'audio/wav'})));
+          rawDe.src=sampleUrls[0];rawEl.src=sampleUrls[1];samples.hidden=false;
+          const file=makeAudio(clips);
+          if(current!==run)return;
+          audioUrl=URL.createObjectURL(file);audio.src=audioUrl;audio.loop=repeatOn;
+          ready.hidden=false;button.disabled=false;button.textContent='Audio erneut erzeugen';bar.hidden=true;
+          status.textContent='Fertig! Höre dir die neuen Stimmen an und teste die Wiederholung.';
+          if('mediaSession' in navigator&&'MediaMetadata' in window) {
+            try{navigator.mediaSession.metadata=new MediaMetadata({title:'My Greek · Lern-Audio',artist:'Deutsch – Griechisch'});}catch{}
+          }
+        }catch(error){if(current===run)fail(error.message||String(error));}
+      }
+    };
+    timer=setTimeout(()=>{if(current===run)fail('Zeitlimit erreicht. Bitte prüfe deine Internetverbindung.');},600000);
+    worker.postMessage({start:true});
+  }catch(error){fail(error.message||String(error));}
+});
+audio.addEventListener('error',()=>{if(audioUrl)status.textContent='Die Audiodatei konnte nicht abgespielt werden. Bitte sende mir einen Screenshot.';});
+</script>
+</body></html>
